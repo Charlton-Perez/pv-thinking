@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PV thinking</title>
+<meta name="claude:search" content="Interactive teaching tools for potential vorticity thinking in meteorology. Stretch a column or follow a patch of air to see PV conserved. Change a tropopause or surface temperature anomaly with sliders and see the balanced winds, temperatures and surface pressure it induces, as vertical cross-sections. Three further tabs treat PV anomalies as electric charges and compare quasi-geostrophic with Ertel PV inversion. Further tabs show how Rossby waves propagate and how two waves grow together in the Eady model. The last tab shows a recent ERA5 tropopause map with a level explorer.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/electrostatics.css">
+</head>
+<body>
+<header>
+  <h1>PV thinking</h1>
+  <p>Interactive tools for potential vorticity in the atmosphere</p>
+</header>
+<nav id="tabs" role="tablist" aria-label="Tools"></nav>
+<main id="panels"></main>
+
+<script src="js/shell.js"></script>
+<script src="js/solver-vortex.js"></script>
+<script src="js/section-plot.js"></script>
+<script src="js/vortex-tool.js"></script>
+<!-- One script per tab. Tabs appear in this order. -->
+<script src="js/solver-follow.js"></script>
+<script src="js/tabs/stretch-column.js"></script>
+<script src="js/tabs/tropopause.js"></script>
+<script src="js/tabs/surface.js"></script>
+<script src="js/electrostatics/theory.js"></script>
+<script src="js/electrostatics/kit.js"></script>
+<script src="js/tabs/pv-charge.js"></script>
+<script src="js/tabs/pv-superposition.js"></script>
+<script src="js/tabs/pv-dielectric.js"></script>
+<script src="js/solver-waves.js"></script>
+<script src="js/wave-kit.js"></script>
+<script src="js/tabs/rossby.js"></script>
+<script src="js/tabs/baroclinic.js"></script>
+<script src="js/solver-heating.js"></script>
+<script src="js/tabs/heating.js"></script>
+<script src="js/data/coastline.js"></script>
+<script src="js/real-map-kit.js"></script>
+<script src="js/tabs/tropopause-map.js"></script>
+<script>PVSite.start();</script>
+<!-- Large data file for the tropopause map: last, so that the tabs open without waiting for it -->
+<script src="js/data/real-maps.js"></script>
+</body>
+</html>

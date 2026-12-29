@@ -1,0 +1,8 @@
+# One-file copies written by bundle.js and build.js
+dist/
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+# Journal papers are not ours to share
+*.pdf

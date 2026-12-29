@@ -1,0 +1,92 @@
+# Builds and deploys both sites to GitHub Pages: after every push to main, and once a day with the newest ERA5 map.
+# The learning path loads the tools from pv-website, so refreshing one data file updates the map in both.
+# The new map is deployed but not committed: 5 MB a day would soon make the repository huge.
+# Until GitHub Pages is turned on (Settings > Pages > Source: GitHub Actions) this does nothing; it never turns Pages on.
+# If any step fails, nothing is deployed and the site keeps the map it already has.
+name: Build and deploy site
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 5 * * *'      # 05:17 UTC; ARCO-ERA5 is usually updated overnight and runs about 6 days behind
+  workflow_dispatch:
+concurrency:
+  group: pages
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    permissions:
+      pages: read
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow ]; then
+            echo ready=true >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::Not deployed: GitHub Pages is not set to deploy from GitHub Actions.'
+          fi
+  build:
+    needs: pages
+    if: needs.pages.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Get the newest ERA5 map
+        run: |
+          pip install --quiet numpy==2.* numcodecs==0.*
+          python pv-website/tools/make_map_data.py
+      - name: Check the map and the tools
+        run: for t in pv-website/tests/*.test.js; do echo "== $t"; node "$t"; done
+      - name: Collect the files to deploy
+        run: |
+          mkdir _site
+          cp -r index.html pv-website pv-learning-path _site/
+          rm -rf _site/pv-website/tests _site/pv-website/tools
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
+  # GitHub stops scheduled jobs in a public repository after 60 days without activity, so make a tiny commit before then
+  keep-schedule-alive:
+    needs: pages
+    if: github.event_name == 'schedule' && needs.pages.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          age=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+          if [ "$age" -ge 45 ]; then
+            date -u +%F > .github/last-activity
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add .github/last-activity
+            git commit -m 'Keep the daily map update running'
+            git push
+          fi
