@@ -41,4 +41,26 @@ details summary{cursor:pointer;min-height:32px;font-weight:600}details[open]>*+*
 .notes p,.notes ol,.notes ul{margin:0 0 10px}.notes ol,.notes ul{padding-left:20px}
 table{border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:5px 18px 5px 0;border-bottom:1px solid var(--line)}th{font-weight:600}
 .warn{background:var(--panel);padding:10px 14px;border-radius:6px;margin:0 0 12px}
-@media(max-width:820px){.tool{grid-template-columns:minmax(0,1fr)}.view{order:-1}.pair{grid-template-columns:1fr}}
+@media(max-width:820px){.pair{grid-template-columns:1fr}}
+.dockbar{display:contents}.fold,.dockbar strong{display:none}
+/* Phones: the controls stay docked at the bottom of the screen while the figure is in view (dock() in shell.js, same query) */
+@media(max-width:599px),(max-width:820px) and (min-height:501px){
+  .tool{display:flex;flex-direction:column;align-items:stretch}.view{order:-1}
+  .controls{position:sticky;bottom:0;z-index:5;gap:10px;align-content:start;max-height:40vh;max-height:40svh;overflow-y:auto;overscroll-behavior:contain;
+    margin-inline:-20px;padding:0 20px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgb(0 0 0/.14);transition:transform .2s}
+  .controls.waiting:not(:focus-within){transform:translateY(110%)}
+  .controls.folded{padding-bottom:env(safe-area-inset-bottom)}.controls.folded>:not(.dockbar){display:none}
+  .dockbar{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:1;margin-inline:-20px;padding:6px 20px;background:var(--bg)}
+  .dockbar .play{flex:1 1 auto}.fold{display:block;margin-left:auto;font:inherit;font-size:15px;min-height:44px;padding:0 0 0 8px;border:0;background:none;color:var(--accent);text-decoration:underline;cursor:pointer}
+  .dockbar strong{display:block}.controls .dockbar .presets{flex:1 1 0;margin-right:0}
+  .controls .rm-level{border:0;padding:0;margin:0}.controls .rm-level legend,.controls .rm-level legend+p{display:none}
+  .dockbar .play button{font-size:15px;padding:0 6px}
+  .controls>.es-seg{order:1}
+  .controls .presets{display:flex;overflow-x:auto;margin-inline:-20px;padding:2px 20px;scrollbar-width:none}.controls .presets button{flex:none;max-width:200px}
+}
+/* A phone on its side: too short for a dock, so the controls scroll by themselves beside the figure */
+@media(min-width:600px) and (max-height:500px){
+  .tool{grid-template-columns:240px minmax(0,1fr);gap:20px}
+  .controls{position:sticky;top:0;max-height:100vh;max-height:100svh;overflow-y:auto;overscroll-behavior:contain;padding:8px 8px 8px 2px}
+}
+@media(prefers-reduced-motion:reduce){.controls{transition:none!important}}

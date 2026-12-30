@@ -58,7 +58,7 @@
         const level = {
           iso: ui.slider({ label: 'Potential temperature surface', min: 0, max: T.length - 1, step: 1, value: T.indexOf(S.iso), format: i => T[i] + ' K', onInput: i => { S.show = 'level'; showSel.set('level'); change('iso', T[i]); } }),
           bar: ui.slider({ label: 'Pressure level', min: 0, max: B.length - 1, step: 1, value: B.indexOf(S.bar), format: i => B[i] + ' hPa', onInput: i => { S.show = 'level'; showSel.set('level'); change('bar', B[i]); } })
-        }, note = el('p', { 'aria-live': 'polite' }), box = el('fieldset', { class: 'rm-level' }, el('legend', {}, 'Level explorer'), el('p', {}, 'Climb from the troposphere, through the tropopause, into the stratosphere.'), level.iso.node, level.bar.node,
+        }, note = el('p', { 'aria-live': 'polite' }), box = el('fieldset', { class: 'rm-level', 'data-dock': '' }, el('legend', {}, 'Level explorer'), el('p', {}, 'Climb from the troposphere, through the tropopause, into the stratosphere.'), level.iso.node, level.bar.node,
           ui.select({ label: 'Levels are', options: [['iso', 'Potential temperature surfaces'], ['bar', 'Pressure levels']], value: S.kind, onInput: v => { S.kind = v; S.show = 'level'; showSel.set('level'); change('kind', v); } }).node, note);
         const showSel = ui.select({ label: 'Colour shows', options: SHOW, value: S.show, onInput: v => change('show', v) });
         const windBox = ui.toggle({ label: 'Winds on the level shown', value: S.wind, onInput: v => change('wind', v) });

@@ -17,7 +17,7 @@
 .controls .fine{margin:-8px 0 0;font-size:14px;color:var(--mute)}
 .stages{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 8px}.stages button{font:inherit;font-size:15px;line-height:1.2;min-height:44px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
 .stages button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}.stagetext{min-height:4.5em;margin:0 0 10px}
-@media(max-width:600px){.stages{grid-template-columns:1fr 1fr}.stagetext{min-height:9em}}
+@media(max-width:600px){.view .stages{grid-template-columns:1fr 1fr}.controls .stages{gap:6px;margin:0}.controls .stages button{font-size:13px;padding:2px 4px}.stagetext{min-height:9em}}
 .trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px}.trio canvas{display:block;width:100%}
 .notes details{margin:4px 0 12px}.notes details p{margin-top:4px}`;
   document.head.append(style);
