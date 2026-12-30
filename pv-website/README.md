@@ -21,6 +21,9 @@ dependencies. Open `index.html` directly, or host the folder on GitHub Pages as 
 
 Helpers: `el(tag, attrs, ...children)`; `ui.slider`, `ui.toggle` and `ui.select` each return
 `{ node, set(value) }`; `store.get/set(key)` remembers settings in the browser.
+On a phone the shell docks `.controls` to the bottom of the screen while the first canvas in `.view` is showing, so put the
+main sliders first. A `.play` block that comes first, or else the `.presets`, stays visible when the dock is folded, and an element in `.view` marked
+`data-dock` moves into the dock on a phone.
 Layout classes: `.tool` (controls beside view), `.controls`, `.view`, `.stats`, `.plot`, `.key`, `.notes`.
 Use the colour variables in `css/site.css` (`--cyc` cyclonic, `--anti` anticyclonic), which cover dark mode.
 Wrap each file in `(function () { ... })();` because all scripts share one global scope.

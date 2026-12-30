@@ -45,7 +45,7 @@
       const sw = (t, k, c = '') => el('span', { class: c, style: '--k:' + k }, t);
       const view = el('div', { class: 'view' }, el('h2', {}, 'Why does a kink in the PV contours move west?'),
         el('p', {}, 'PV increases towards the pole. Push a PV contour north and low PV arrives there, which is an anticyclonic anomaly. Push it south and you get a cyclonic one. Each anomaly induces winds on its neighbours, and those winds push the contours next door.'),
-        el('dl', { class: 'stats' }, ...Object.values(st).map(s => s.n)), note, el('div', { class: 'stages', role: 'group', 'aria-label': 'Stages' }, ...stages), stageText,
+        el('dl', { class: 'stats' }, ...Object.values(st).map(s => s.n)), note, el('div', { class: 'stages', 'data-dock': '', role: 'group', 'aria-label': 'Stages' }, ...stages), stageText,
         el('div', { class: 'pair' }, ...maps.map(q => el('div', {}, el('h3', {}, q.title), q.canvas))),
         el('div', { class: 'key' }, sw('Cyclonic PV anomaly', 'var(--cyc)', 'sw'), sw('Anticyclonic PV anomaly', 'var(--anti)', 'sw'), sw('PV contour', '2px solid var(--ink)'), sw('The middle contour 12 hours later', '2px dashed var(--accent)'), sw('Marked air parcels', 'var(--accent)', 'sw')), el('div', { class: 'plot' }, c1));
       // Marks under the wavelength slider, one for each whole number of waves round the latitude circle
@@ -88,7 +88,7 @@
       marks();
       // One map. stage 0 to 3 is the build-up; grown(i) runs 0 to 1 as stage i appears
       function map({ canvas, follow }, t, stage, grown) {
-        const C = colours(), { c, w, h } = setup(canvas, Math.max(230, Math.min(400, canvas.clientWidth * 0.8))), m = { l: 8, r: 8, t: 8, b: 40 }, pw = w - m.l - m.r, ph = h - m.t - m.b;
+        const C = colours(), { c, w, h } = setup(canvas, canvas.clientWidth < 420 ? 165 : Math.max(230, Math.min(400, canvas.clientWidth * 0.8))), m = { l: 8, r: 8, t: 8, b: 40 }, pw = w - m.l - m.r, ph = h - m.t - m.b;
         const x0 = P.shape === 'bump' ? START : 0, U = follow ? 0 : P.U, drift = x0 + U * t, X = x => m.l + pw * (x / XW + 0.5), Y = y => m.t + ph * (0.5 - y / YW);
         const n = 200, line = Array.from({ length: n + 1 }, (_, i) => at((i / n - 0.5) * XW - drift, t));
         const pick = u => line[Math.min(n, Math.round(u * n))];

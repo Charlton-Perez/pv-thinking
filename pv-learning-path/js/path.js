@@ -80,7 +80,7 @@
         const panel = p.panels[k] = el('section', { 'aria-label': t.title });
         holder.append(panel);
         if (has(t)) {
-          try { tools[t.id].mount(panel, { el, ui, store }); }
+          try { tools[t.id].mount(panel, { el, ui, store }); PVSite.dock(panel); }
           catch (e) { console.error(e); panel.replaceChildren(el('p', { class: 'warn' }, 'This tool did not load. Reload the page to try again.')); }
         } else {
           const pic = el('div', { class: 'place' });

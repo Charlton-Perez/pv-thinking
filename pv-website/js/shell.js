@@ -38,6 +38,38 @@
     }
   };
 
+  /* On a phone the controls sit below the figure, so they are docked to the bottom of the screen while the figure is in
+     view (styles: "Phones" in site.css). Call once a tool is mounted. The dock's top row, always showing, has the play or
+     preset buttons and a button to fold the rest away. Anything in the view marked data-dock moves into the dock on a phone. */
+  const DOCKED = matchMedia('(max-width:599px),(max-width:820px) and (min-height:501px)');
+  function dock(panel) {
+    for (const tool of panel.querySelectorAll('.tool')) {
+      const controls = tool.querySelector('.controls'), figure = tool.querySelector('.view canvas');
+      if (!controls || !figure || controls.querySelector('.dockbar')) continue;
+      const first = controls.firstElementChild, play = first && first.classList.contains('play') ? first : null;
+      const fold = el('button', { type: 'button', class: 'fold', 'aria-expanded': 'true', on: { click: () => {
+        const open = !controls.classList.toggle('folded'); fold.setAttribute('aria-expanded', String(open)); fold.textContent = open ? 'Hide' : 'Show';
+      } } }, 'Hide');
+      fold.setAttribute('aria-label', 'Tool controls');
+      const bar = el('div', { class: 'dockbar' }, ...(play ? [play] : []), fold);
+      controls.prepend(bar);
+      const moved = [...tool.querySelectorAll('.view [data-dock]')].map(node => ({ node, home: document.createComment('') }));
+      for (const m of moved) m.node.before(m.home);
+      // With no play buttons, the top row holds the preset buttons, or else a heading
+      const presets = play ? null : controls.querySelector(':scope>.presets'), title = el('strong', {}, 'Controls');
+      const top = presets && { node: presets, home: document.createComment('') };
+      if (top) presets.before(top.home); else if (!play) bar.prepend(title);
+      const place = () => {
+        if (DOCKED.matches) { bar.after(...moved.map(m => m.node)); if (top) bar.prepend(presets); }
+        else for (const m of top ? [top, ...moved] : moved) m.home.after(m.node);
+      };
+      if (moved.length || top) { place(); DOCKED.addEventListener('change', place); }
+      // Wait until the top of the figure is above the dock, so that the introduction can be read first
+      controls.classList.add('waiting');
+      new IntersectionObserver(es => controls.classList.toggle('waiting', !es[es.length - 1].isIntersecting), { root: document, rootMargin: '100000px 0px -40% 0px' }).observe(figure);
+    }
+  }
+
   let current = null;
   function show(id, focus) {
     const t = tabs.find(x => x.id === id) || tabs[0];
@@ -46,14 +78,14 @@
       const on = x === t;
       x.btn.setAttribute('aria-selected', String(on)); x.btn.tabIndex = on ? 0 : -1; x.panel.hidden = !on;
     }
-    if (!t.mounted) { t.mounted = true; t.mount(t.panel, { el, ui, store }); }
+    if (!t.mounted) { t.mounted = true; t.mount(t.panel, { el, ui, store }); dock(t.panel); }
     if (t.onShow) t.onShow();
     if (focus) t.btn.focus();
     current = t;
   }
 
   window.PVSite = {
-    el, ui, store,
+    el, ui, store, dock,
     registerTab(t) { tabs.push(t); },
     start() {
       const bar = document.getElementById('tabs'), main = document.getElementById('panels');
