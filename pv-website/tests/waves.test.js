@@ -55,6 +55,13 @@ near(fast.locked / (2 * Math.PI), 0.37, 0.005, 'published PV phase shift');
 near(fast.at(0, { delta0: fast.locked }).rate, fast.sigma, 1e-12, 'growth when locked');
 near(fast.at(0, { delta0: -fast.locked }).rate, -fast.sigma, 1e-12, 'decay when reversed');
 
+// The pure decaying mode: matches the time solution while rounding is still negligible, for several wavelengths
+for (const mu of [0.5, 1, 1.6061, 2.2]) {
+  const w = W.eady({ k: mu / LR, DU, N, f, H }), day = 86400;
+  for (const d of [0, 1, 3]) { const a = w.decaying(d * day), e = w.at(d * day, { delta0: -w.locked }); near(a.b / e.b, 1, 1e-6, 'decaying size'); near(a.delta, e.delta, 1e-6, 'decaying phase'); near(a.rate, e.rate, 1e-9, 'decay rate'); near(a.eb, e.eb, 1e-6, 'decaying wave moves with the mid-level wind'); }
+}
+assert(W.eady({ k: 3 / LR, DU, N, f, H }).decaying === null, 'short waves have no decaying mode');
+
 // 4. Rossby wave: step q'_t = -U q'_x - beta v' on a grid, inverting q' numerically, and measure the phase speed
 {
   const b = W.beta(45), U = 15, lam = 6e6, k = 2 * Math.PI / lam, l = 0, Ld = 2e6, n = 256, dx = lam / n, F = l * l + 1 / Ld ** 2;

@@ -38,10 +38,13 @@
       const delta = Math.atan2(Math.sin(ep - eb), Math.cos(ep - eb));
       return { b, p, eb, ep, delta, rate: k * aS * 2 * b * p * Math.sin(delta) / (b * b + p * p) };
     }
+    // The exact decaying mode, equal and opposite to the growing one. at() started from this phase would, through rounding, pick up
+    // a trace of the growing mode, which takes over in the end.
+    const decaying = t => { const b = Math.exp(-sigma * t); return { b, p: b, eb: 0, ep: -locked, delta: -locked, rate: -sigma }; };
     // vertical structure of psi for unit anomalies at the bottom and top
     const m = mu / H, den = m * Math.sinh(mu);
     const fromB = z => -Math.cosh(m * (H - z)) / den, fromP = z => -Math.cosh(m * z) / den;
-    return { mu, sigma, locked, top: d, interaction: aS, at, fromB, fromP };
+    return { mu, sigma, locked, top: d, interaction: aS, at, decaying: locked === null ? null : decaying, fromB, fromP };
   }
   const API = { beta, coriolis, circumference, rossby, eady, CUTOFF: 2.39936, FASTEST: 1.60612 };
   if (typeof window !== 'undefined') window.PVWaves = API;
