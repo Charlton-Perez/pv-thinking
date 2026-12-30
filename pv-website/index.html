@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PV thinking</title>
-<meta name="claude:search" content="Interactive teaching tools for potential vorticity thinking in meteorology. Stretch a column or follow a patch of air to see PV conserved. Change a tropopause or surface temperature anomaly with sliders and see the balanced winds, temperatures and surface pressure it induces, as vertical cross-sections. Three further tabs treat PV anomalies as electric charges and compare quasi-geostrophic with Ertel PV inversion. Further tabs show how Rossby waves propagate and how two waves grow together in the Eady model. The last tab shows a recent ERA5 tropopause map with a level explorer.">
+<meta name="claude:search" content="Interactive teaching tools for potential vorticity thinking in meteorology. Stretch a column to see spin and stability trade off, or follow PV as a breaking wave carries it. Change a tropopause or surface temperature anomaly with sliders and see the balanced winds, temperatures and surface pressure it induces, as vertical cross-sections. Three further tabs treat PV anomalies as electric charges and compare quasi-geostrophic with Ertel PV inversion. Further tabs show how Rossby waves propagate and how two waves grow together in the Eady model. The last tab shows a recent ERA5 tropopause map with a level explorer.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="css/site.css">
 <link rel="stylesheet" href="css/electrostatics.css">
@@ -23,6 +23,7 @@
 <!-- One script per tab. Tabs appear in this order. -->
 <script src="js/solver-follow.js"></script>
 <script src="js/tabs/stretch-column.js"></script>
+<script src="js/tabs/pv-advection.js"></script>
 <script src="js/tabs/tropopause.js"></script>
 <script src="js/tabs/surface.js"></script>
 <script src="js/electrostatics/theory.js"></script>

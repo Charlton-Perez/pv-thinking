@@ -12,8 +12,10 @@
     { slug: 'step-1', name: 'Follow the PV', q: 'What stays the same as air moves?', checked: true,
       claim: 'When an air column is stretched, its potential vorticity increases.', answer: false,
       why: 'Stretching spins the column up and makes it less stable, and the two changes cancel. Without heating or friction, PV stays the same.',
-      tools: [{ id: 'stretch-column', title: 'Stretch a column', ground: 'Neither experiment includes the ground. The column and the wave are both in the free atmosphere.' }],
-      do: [['Stretch the column to double its depth, then squash it to half. Watch spin and stability trade off while PV stays the same.', 0], ['Predict what happens to PV if the top of the column is warmed more than its base. Then try it with the heating slider.', 0], ['Choose “Follow a patch of air” and follow the stratospheric air for three days. On which map does it keep its PV, the 320 K surface or the 300 hPa surface?', 0]],
+      tools: [
+        { id: 'stretch-column', title: 'Stretch a column', ground: 'Not included. The column is in the free atmosphere.' },
+        { id: 'pv-advection', title: 'PV advection', ground: 'Not included. The wave is in the free atmosphere.' }],
+      do: [['Stretch the column to double its depth, then squash it to half. Watch spin and stability trade off while PV stays the same.', 0], ['Predict what happens to PV if the top of the column is warmed more than its base. Then try it with the heating slider.', 0], ['Follow the stratospheric air for three days. On which map does it keep its PV, the 320 K surface or the 300 hPa surface?', 1]],
       refs: [HMR] },
     { slug: 'step-2', name: 'Invert an anomaly', q: 'What winds and temperatures come with a PV anomaly?', checked: true,
       claim: 'A PV anomaly confined to the tropopause can come with winds at the ground.', answer: true,

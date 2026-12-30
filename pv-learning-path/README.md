@@ -11,7 +11,7 @@ both sites. Keep the two folders side by side, on disk and on GitHub Pages.
 
 ## When a tool is added to pv-website
 
-1. Add its tab there as that README describes. Ids the path already expects: `stretch-column`, `heating`, `tropopause-map`.
+1. Add its tab there as that README describes. Ids the path already expects: `stretch-column`, `pv-advection`, `heating`, `tropopause-map`.
 2. Run `node build.js` here. It copies the script lines from `../pv-website/index.html`, writes the one-file copy in
    `dist/`, and lists any tab that has no step.
 3. In `js/steps.js`, add the tool's `ground` line and make the tasks match its controls.

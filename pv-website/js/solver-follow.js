@@ -1,4 +1,4 @@
-/* Models behind the "Follow the PV" tab. SI units, except pressures in hPa, potential temperatures in K and PV in PVU.
+/* Models behind the "Stretch a column" and "PV advection" tabs. SI units, except pressures in hPa, potential temperatures in K and PV in PVU.
 
    1. Column. A material column of air with uniform vorticity and stability, vertical axis, no friction. Its mass and its
       circulation are fixed, so its absolute vorticity is proportional to its depth in pressure:

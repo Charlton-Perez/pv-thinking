@@ -47,10 +47,10 @@ Rossby wave and baroclinic growth tabs (Hoskins, McIntyre and Robertson 1985, se
 - `js/wave-kit.js` plots, play/pause clock and guided questions
 - `js/tabs/rossby.js`, `baroclinic.js` the two tabs; `node tests/waves.test.js` their checks
 
-Follow the PV tab (Hoskins, McIntyre and Robertson 1985, sections 1 and 6(d)):
+Stretch a column and PV advection tabs (Hoskins, McIntyre and Robertson 1985, sections 1 and 6(d)):
 
 - `js/solver-follow.js` stretched or heated column, and air carried by a breaking wave (equations at the top)
-- `js/tabs/stretch-column.js` the tab (uses `wave-kit.js` when it opens); `node tests/follow.test.js` its checks
+- `js/tabs/stretch-column.js`, `pv-advection.js` the two tabs (they use `wave-kit.js` when they open); `node tests/follow.test.js` their checks
 
 Heating profile tab (Hoskins, McIntyre and Robertson 1985, sections 6(e) and 7):
 
