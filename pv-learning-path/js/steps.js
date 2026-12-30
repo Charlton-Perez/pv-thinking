@@ -35,7 +35,7 @@
       claim: 'In a Rossby wave, air travels along with the wave pattern.', answer: false,
       why: 'Relative to the mean flow, air moves northward or southward but is advected along with the flow.',
       tools: [{ id: 'rossby', title: 'Rossby waves', ground: 'This tool shows a single level, so the ground does not appear.' }],
-      do: [['Pause the wave. Use the winds around one anomaly to predict where the crest goes next.', 0], ['Tick “Move with the westerly wind” and follow the marked parcels.', 0], ['Choose a wavenumber and predict the westerly wind that holds the wave still. Then press “Make this wave stationary” to check.', 0]],
+      do: [['Press “2. Induced winds” and use the winds around one anomaly to predict where the crest goes next. Then press “3. Push on the PV” to check.', 0], ['Compare the two views. Do the marked parcels travel with the crests?', 0], ['Choose a wavenumber and predict the westerly wind that holds the wave still. Then press “Make this wave stationary” to check.', 0]],
       refs: [HMR, { who: 'Hoskins and James (2014)', what: 'Fluid Dynamics of the Mid-Latitude Atmosphere. Wiley' }] },
     { slug: 'step-5', name: 'Baroclinic growth', q: 'How do two waves make each other grow?', checked: true,
       claim: 'Growth is fastest when upper cyclonic anomalies sit directly above warm surface air.', answer: false,

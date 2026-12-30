@@ -15,6 +15,9 @@
 .wnstep{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 .wnstep button,.still{font:inherit;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}.wnstep button:disabled{opacity:.4;cursor:default}.still{font-size:15px}.still[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .controls .fine{margin:-8px 0 0;font-size:14px;color:var(--mute)}
+.stages{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 8px}.stages button{font:inherit;font-size:15px;line-height:1.2;min-height:44px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+.stages button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}.stagetext{min-height:4.5em;margin:0 0 10px}
+@media(max-width:600px){.stages{grid-template-columns:1fr 1fr}.stagetext{min-height:9em}}
 .trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px}.trio canvas{display:block;width:100%}
 .notes details{margin:4px 0 12px}.notes details p{margin-top:4px}`;
   document.head.append(style);
@@ -80,22 +83,23 @@
     for (const [px, py] of marks) { c.beginPath(); c.arc(X(px), Math.max(m.t, Math.min(m.t + ph, Y(py))), 5.5, 0, 7); c.fillStyle = rgb(C.accent); c.fill(); c.lineWidth = 2; c.strokeStyle = rgb(C.plot); c.stroke(); }
   }
 
-  /* Model clock. draw(t) is called with t in seconds; end is where it stops (end and daysPerSecond may be functions). Runs only while the panel is showing. */
-  function clock({ panel, daysPerSecond, end, draw }) {
-    const val = x => typeof x === 'function' ? x() : x; let t = 0, on = !matchMedia('(prefers-reduced-motion: reduce)').matches, last = 0, id = 0;
-    const el = PVSite.el, play = el('button', { type: 'button', on: { click: () => { if (t >= val(end)) { t = 0; on = false; } on = !on; last = 0; label(); kick(); } } });
-    const reset = el('button', { type: 'button', on: { click: () => { t = 0; kick(); } } }, 'Back to start');
+  /* Model clock. draw(t) is called with t in seconds; end is where it stops (end and daysPerSecond may be functions).
+     intro is an optional build-up, in real seconds, played with t held at 0 before the model starts: draw(t, s) gets the time s into it. Runs only while the panel is showing. */
+  function clock({ panel, daysPerSecond, end, draw, intro = 0 }) {
+    const val = x => typeof x === 'function' ? x() : x; let s = 0, t = 0, on = !matchMedia('(prefers-reduced-motion: reduce)').matches, last = 0, id = 0;
+    const el = PVSite.el, play = el('button', { type: 'button', on: { click: () => { if (t >= val(end)) { t = 0; s = 0; on = false; } on = !on; last = 0; label(); kick(); } } });
+    const reset = el('button', { type: 'button', on: { click: () => { t = 0; s = 0; last = 0; kick(); } } }, 'Back to start');
     const label = () => { play.textContent = on ? 'Pause' : 'Play'; };
     function frame(now) {
       id = 0; if (panel.hidden) { last = 0; return; }
-      if (on) { t += last ? Math.min(0.1, (now - last) / 1000) * val(daysPerSecond) * DAY : 0; last = now; if (t >= val(end)) { t = val(end); on = false; label(); } }
-      draw(t); if (on) kick();
+      if (on) { const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; if (s < intro) s = Math.min(intro, s + dt); else t += dt * val(daysPerSecond) * DAY; last = now; if (t >= val(end)) { t = val(end); on = false; label(); } }
+      draw(t, s); if (on) kick();
     }
     const kick = () => { if (!id) id = requestAnimationFrame(frame); };
     label();
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', kick);
     new MutationObserver(kick).observe(document.documentElement, { attributeFilter: ['data-theme'] });
-    return { node: el('div', { class: 'play' }, play, reset), kick, restart() { t = 0; last = 0; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) on = true; label(); kick(); } };
+    return { node: el('div', { class: 'play' }, play, reset), kick, hold(at) { t = 0; s = at; last = 0; on = false; label(); kick(); }, play() { t = 0; s = intro; last = 0; on = true; label(); kick(); }, restart() { t = 0; s = 0; last = 0; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) on = true; label(); kick(); } };
   }
   const stat = t => { const d = PVSite.el('dd'); return { d, n: PVSite.el('div', {}, PVSite.el('dt', {}, t), d) }; };
   const signed = (x, n = 0) => { const t = Math.abs(x).toFixed(n); return (+t === 0 ? '' : x < 0 ? '−' : '+') + t; };
