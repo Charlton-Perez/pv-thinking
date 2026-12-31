@@ -16,6 +16,7 @@ fs.writeFileSync(at('index.html'), h);
 h = h.replace(/<link rel="stylesheet" href="([^":]+)">/g, (_, p) => `<style>\n${fs.readFileSync(at(p), 'utf8')}</style>`)
   .replace(/<script src="([^":]+)"><\/script>/g, (_, p) => `<script>\n${fs.readFileSync(at(p), 'utf8')}</script>`);
 if (process.argv[2]) h = h.replace('href="../pv-website/index.html"', () => `href="${process.argv[2]}"`);
+h = h.replace(/<img ([^>]*)src="([^":]+\.png)"/g, (_, a, p) => `<img ${a}src="data:image/png;base64,${fs.readFileSync(at(p), 'base64')}"`);
 fs.mkdirSync(at('dist'), { recursive: true });
 fs.writeFileSync(at('dist/pv-learning-path.html'), h);
 const ids = new Set(); global.window = {}; require('./js/steps.js');
