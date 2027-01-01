@@ -3,6 +3,6 @@ const fs = require('fs'), path = require('path'), at = p => path.join(__dirname,
 let h = fs.readFileSync(at('index.html'), 'utf8');
 h = h.replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, p) => `<style>\n${fs.readFileSync(at(p), 'utf8')}</style>`);
 h = h.replace(/<script src="([^"]+)"><\/script>/g, (_, p) => `<script>\n${fs.readFileSync(at(p), 'utf8')}</script>`);
-h = h.replace(/<img ([^>]*)src="([^":]+\.png)"/g, (_, a, p) => `<img ${a}src="data:image/png;base64,${fs.readFileSync(at(p), 'base64')}"`);
+h = h.replace(/<img ([^>]*)src="([^":]+\.(png|svg))"/g, (_, a, p, x) => `<img ${a}src="data:image/${x === 'svg' ? 'svg+xml' : x};base64,${fs.readFileSync(at(p), 'base64')}"`);
 fs.mkdirSync(at('dist'), { recursive: true });
 fs.writeFileSync(at('dist/pv-thinking.html'), h);
