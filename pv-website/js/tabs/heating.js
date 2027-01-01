@@ -50,21 +50,34 @@
       const s0 = store.get('heating') || {}, P = {}, V = { fill: 'anom', wind: true, theta: true, heat: true, diff: false };
       for (const k in BASE) P[k] = typeof s0[k] === typeof BASE[k] ? s0[k] : BASE[k];
       if (!Array.isArray(P.q) || P.q.length !== 6 || !P.q.every(isFinite)) P.q = BASE.q; P.q = [...P.q];
-      const ctl = {}; let states = [], sim = null, q = null, hour = 0, on = false, last = 0, raf = 0, timer = 0, hover = null;
-      const bell = r => r < P.R * 1e3 ? 0.5 * (1 + Math.cos(Math.PI * r / (P.R * 1e3))) : 0;
+      const ctl = {}; let states = [], sim = null, heating = null, next = null, stale = false, q = null, hour = 0, on = false, last = 0, raf = 0, hover = null;
+      const bellOf = R => r => r < R ? 0.5 * (1 + Math.cos(Math.PI * r / R)) : 0;
 
-      function rebuild(soon) {                       // settings changed: heat again from the start
+      // A new run, with its own copy of the settings
+      function begin() {
+        const b = bellOf(P.R * 1e3), qq = q, s = PVHeating.create({ dthT: P.gT, ratio: 18 / P.gT, ampT: P.start === 'cutoff' ? -24 : 0 });
+        stale = false; return { sim: s, heating: (r, z) => b(r) * qq(z), states: [s.state()] };
+      }
+      const advance = R => { if (!R.sim.step(3600, R.heating)) R.sim = null; else R.states.push(R.sim.state()); };
+      const adopt = R => { ({ sim, heating, states } = R); };
+      // Settings changed: heat again from the start, out of sight. The old picture stays until the new run reaches the hour on show.
+      // While a slider moves, each run is finished before the next begins, so the picture keeps up instead of starting over.
+      function rebuild(soon) {
         q = PVHeating.profile([0, ...LEVELS, 10].map(z => z * 1e3), [0, ...P.q, 0]); store.set('heating', P); drawProfile(); rainStat();
-        clearTimeout(timer); timer = setTimeout(() => { sim = PVHeating.create({ dthT: P.gT, ratio: 18 / P.gT, ampT: P.start === 'cutoff' ? -24 : 0 }); states = [sim.state()]; kick(); }, soon ? 0 : 120);
+        if (soon || !states.length) { next = null; adopt(begin()); } else stale = true; kick();
         presetButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(PRESETS[i].start === P.start && PRESETS[i].q.every((x, j) => x === P.q[j]))));
       }
       const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
       function frame(now) {
         raf = 0; if (panel.hidden || !states.length) { last = 0; return; }
-        const t0 = performance.now(), qq = q;
-        while (sim && states.length <= END && performance.now() - t0 < 14) { if (!sim.step(3600, (r, z) => bell(r) * qq(z))) { sim = null; break; } states.push(sim.state()); }
+        const t0 = performance.now();
+        if (stale && !next) next = begin();
+        while (next && performance.now() - t0 < 14) {
+          if (next.sim && next.states.length <= Math.round(hour)) advance(next); else { adopt(next); next = stale ? begin() : null; break; }
+        }
+        if (!next && sim && states.length <= END) { const run = { sim, heating, states }; while (run.sim && states.length <= END && performance.now() - t0 < 14) advance(run); sim = run.sim; }
         if (on) { hour += last ? Math.min(0.1, (now - last) / 1000) * 5 : 0; last = now; const lim = sim ? END : states.length - 1; if (hour >= lim) { hour = lim; on = false; label(); } ctl.hour.set(Math.round(hour)); }
-        draw(); if (on || (sim && states.length <= END)) kick();
+        draw(); if (on || next || (sim && states.length <= END)) kick();
       }
 
       // Controls
@@ -135,7 +148,7 @@
         note.hidden = !(S.mixed || lagging || !sim && states.length <= END);
         note.textContent = lagging && sim ? 'Calculating…' : S.mixed ? 'In places PV has fallen almost to zero, so the air there is close to overturning. The tool is now mixing it, as convection would.' : `No balanced state was found after ${states.length - 1} hours. Try weaker heating.`;
 
-        const { c, w, h } = setup(canvas, Math.max(330, Math.min(500, canvas.clientWidth * 0.56))), m = { l: 44, r: 10, t: 10, b: 72 }, pw = w - m.l - m.r, ph = h - m.t - m.b, X = r => m.l + pw * (0.5 + r / RMAX / 2), Y = z => m.t + ph * (1 - z / ZMAX);
+        const { c, w, h } = setup(canvas, Math.max(330, Math.min(500, canvas.clientWidth * 0.56))), bell = bellOf(P.R * 1e3), m = { l: 44, r: 10, t: 10, b: 72 }, pw = w - m.l - m.r, ph = h - m.t - m.b, X = r => m.l + pw * (0.5 + r / RMAX / 2), Y = z => m.t + ph * (1 - z / ZMAX);
         const bil = (F, r, z) => { const a = Math.min(NX - 1e-6, Math.abs(r) / RMAX * NX), b = Math.max(0, Math.min(NZ - 1e-6, z / ZMAX * NZ)), i = a | 0, j = b | 0, u = a - i, t = b - j, o = j * W + i; return (F[o] * (1 - u) + F[o + 1] * u) * (1 - t) + (F[o + W] * (1 - u) + F[o + W + 1] * u) * t; };
         c.fillStyle = rgb(C.plot); c.fillRect(m.l, m.t, pw, ph);
         const F = V.fill === 'v' ? (r, z) => bil(g.v, r, z) / 20 : (r, z) => bil(g.anom, r, z) / 2;
