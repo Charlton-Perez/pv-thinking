@@ -40,3 +40,17 @@ near(H.tendency(1, -1 / 0.5, 0, 10), 0.2, 1e-12, 'blocking anticyclone, +1 unit 
 // 6. Rain equivalent: 10 K/day (in temperature) through 100 hPa is cp dT dp / (L g) = 4.1 mm/day
 near(H.rain(z => { const p = 1000 * (1 - z / 30120) ** (1004 / 287); return p > 600 && p < 700 ? 10 / (1 - z / 30120) : 0; }), 4.09, 0.15, 'rain');
 console.log('all heating checks pass');
+
+// 7. The wind belongs to the PV: rebuild PV from the plotted wind and temperature, and check thermal wind balance
+for (const [name, qs, o] of [['deep cloud', [4, 8, 10, 8, 4, 1], {}], ['cooling below', [-4, -2, 4, 8, 6, 2], {}], ['cutoff cyclone', [5, 9, 10, 7, 3, 0], { ampT: -24 }]]) {
+  const q = H.profile(zs, [0, ...qs, 0]), S = run(o, 12, 3600, (r, z) => bell(500e3)(r) * q(z)).state(), f = 1e-4, { dz } = S, d = 30e3, r = 250e3;
+  const itp = (xs, ys, x) => { let i = 0; while (i < xs.length - 2 && xs[i + 1] < x) i++; return ys[i] + (x - xs[i]) / (xs[i + 1] - xs[i]) * (ys[i + 1] - ys[i]); };
+  const rc = k => S.r.slice(1).map((x, i) => Math.sqrt((x[k] ** 2 + S.r[i][k] ** 2) / 2)), V = (x, k) => itp(S.r.map(a => a[k]), S.v.map(a => a[k]), x), B = (x, k) => H.GT * itp(rc(k), S.theta.map(t => (t[k] + t[k + 1]) / 2), x), M = (x, k) => x * V(x, k) + f * x * x / 2;
+  let worst = 0, tw = 0;
+  for (let k = 2; k < 12; k++) {
+    const vz = (V(r, k + 1) - V(r, k - 1)) / (2 * dz), br = (B(r + d, k) - B(r - d, k)) / (2 * d), za = (M(r + d, k) - M(r - d, k)) / (2 * d) / r, bz = (B(r, k + 1) - B(r, k - 1)) / (2 * dz);
+    worst = Math.max(worst, Math.abs((za * bz - vz * br) / (f * 3e-3 * H.GT) - itp(rc(k), S.pv.map(a => a[k]), r))); tw = Math.max(tw, Math.abs((f + 2 * V(r, k) / r) * vz - br));
+  }
+  console.log(`${name}: PV rebuilt from wind and temperature differs by at most ${worst.toFixed(3)}, thermal wind by ${tw.toExponential(1)} s^-2`); assert(worst < 0.1 && tw < 2e-8, 'wind belongs to the PV');
+}
+console.log('wind and PV agree');

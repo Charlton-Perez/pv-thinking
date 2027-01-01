@@ -22,25 +22,32 @@
   const NX = 60, NZ = 52;
   function regrid(S) {
     if (S.grid) return S.grid;
-    const W = NX + 1, g = { v: new Float64Array(W * (NZ + 1)), anom: new Float64Array(W * (NZ + 1)), theta: new Float64Array(W * (NZ + 1)) };
+    const W = NX + 1, g = { v: new Float64Array(W * (NZ + 1)), anom: new Float64Array(W * (NZ + 1)), pv: new Float64Array(W * (NZ + 1)), theta: new Float64Array(W * (NZ + 1)) };
     for (let j = 0; j <= NZ; j++) {
       const z = ZMAX * j / NZ, a = Math.max(0, Math.min(S.nz - 1.001, z / S.dz - 0.5)), k = a | 0, u = a - k, w = z / S.dz - 0.5 < 0 ? z / S.dz - 0.5 : u, e = Math.min(S.nz - 1, z / S.dz | 0), y = z / S.dz - e;
-      const at = (A, t) => A[k] + t * (A[k + 1] - A[k]), rf = S.r.map(A => at(A, w)), vf = S.v.map(A => at(A, w)), rc = [], an = [], th = [];
-      for (let i = 0; i < S.nr; i++) { rc.push(Math.sqrt((rf[i] ** 2 + rf[i + 1] ** 2) / 2)); an.push(at(S.anom[i], u)); th.push(S.theta[i][e] + y * (S.theta[i][e + 1] - S.theta[i][e])); }
+      const at = (A, t) => A[k] + t * (A[k + 1] - A[k]), rf = S.r.map(A => at(A, w)), vf = S.v.map(A => at(A, w)), rc = [], an = [], pv = [], th = [];
+      for (let i = 0; i < S.nr; i++) { rc.push(Math.sqrt((rf[i] ** 2 + rf[i + 1] ** 2) / 2)); an.push(at(S.anom[i], u)); pv.push(at(S.pv[i], u)); th.push(S.theta[i][e] + y * (S.theta[i][e + 1] - S.theta[i][e])); }
       let p = 0, q = 0;
       for (let i = 0; i <= NX; i++) {
         const r = RMAX * i / NX, o = j * W + i; while (p < S.nr - 1 && rf[p + 1] < r) p++; while (q < S.nr - 2 && rc[q + 1] < r) q++;
         g.v[o] = vf[p] + (r - rf[p]) / (rf[p + 1] - rf[p]) * (vf[p + 1] - vf[p]);
-        const t = Math.max(0, (r - rc[q]) / (rc[q + 1] - rc[q])); g.anom[o] = Math.log2(an[q] + t * (an[q + 1] - an[q])); g.theta[o] = th[q] + t * (th[q + 1] - th[q]);
+        const t = Math.max(0, (r - rc[q]) / (rc[q + 1] - rc[q])); g.anom[o] = Math.log2(an[q] + t * (an[q + 1] - an[q])); g.pv[o] = Math.log2(pv[q] + t * (pv[q + 1] - pv[q])); g.theta[o] = th[q] + t * (th[q + 1] - th[q]);
       }
     }
     return (S.grid = g);
   }
 
+  // What has changed at each point since the heating began: PV as a ratio, wind as a difference
+  function change(S, S0) {
+    if (S.diff) return S.diff;
+    const a = regrid(S), b = regrid(S0), sub = k => a[k].map((x, i) => x - b[k][i]);
+    return (S.diff = { v: sub('v'), anom: sub('pv'), theta: a.theta });
+  }
+
   PVSite.registerTab({
     id: 'heating', title: 'Heating profile', onShow: () => redraw(),
     mount(panel, { el, ui, store }) {
-      const s0 = store.get('heating') || {}, P = {}, V = { fill: 'anom', wind: true, theta: true, heat: true };
+      const s0 = store.get('heating') || {}, P = {}, V = { fill: 'anom', wind: true, theta: true, heat: true, diff: false };
       for (const k in BASE) P[k] = typeof s0[k] === typeof BASE[k] ? s0[k] : BASE[k];
       if (!Array.isArray(P.q) || P.q.length !== 6 || !P.q.every(isFinite)) P.q = BASE.q; P.q = [...P.q];
       const ctl = {}; let states = [], sim = null, q = null, hour = 0, on = false, last = 0, raf = 0, timer = 0, hover = null;
@@ -74,7 +81,7 @@
         el('div', {}, editor), el('details', {}, el('summary', {}, 'Set each level with a slider'), ...levels.map(l => l.node)),
         slider('R', 'Radius of the heated area', 300, 1000, 50, v => v + ' km'), slider('z0', 'Follow air that starts at', 0.5, 9, 0.5, v => v.toFixed(1) + ' km', false),
         el('fieldset', {}, el('legend', {}, 'Show'), ui.select({ label: 'Colour', value: V.fill, options: [['anom', 'PV anomaly'], ['v', 'Wind'], ['none', 'None']], onInput: v => { V.fill = v; kick(); } }).node,
-          show('heat', 'Heating'), show('wind', 'Wind contours'), show('theta', 'Potential temperature contours')),
+          show('heat', 'Heating'), show('diff', 'Only what the heating has changed'), show('wind', 'Wind contours'), show('theta', 'Potential temperature contours')),
         el('details', {}, el('summary', {}, 'More settings'), (ctl.start = ui.select({ label: 'Start from', value: P.start, options: [['calm', 'Air at rest'], ['cutoff', 'A cutoff cyclone (lowered tropopause)']], onInput: v => { P.start = v; rebuild(true); } })).node,
           slider('gT', 'Tropospheric stability, dθ/dz', 2, 6, 0.5, v => v.toFixed(1) + ' K/km')));
 
@@ -95,6 +102,7 @@
         el('div', {}, el('h3', {}, 'What is being calculated'),
           el('p', {}, 'The heating rate is the rate of change of potential temperature. It is strongest at the centre, falls smoothly to zero at the chosen radius, and stays fixed in space while air moves through it. Every hour the tool updates the PV using Eq. 74b of Hoskins, McIntyre and Robertson (1985), then finds the circular vortex in gradient-wind and hydrostatic balance that has that PV.'),
           el('p', {}, 'The colours compare the PV with its undisturbed value at the same potential temperature. “2×” means twice that value.'),
+          el('p', {}, 'The wind contours show the balanced wind blowing around the centre, so it is zero on the axis and strongest near the edge of each PV anomaly. High PV goes with cyclonic wind and low PV with anticyclonic wind. In the cutoff cyclone most of the wind was there before the heating: tick “Only what the heating has changed” to see the PV and wind at each point compared with the start.'),
           el('p', {}, 'At the ground, potential temperature is held fixed: the heating is zero there and there is no surface friction. The atmosphere is undisturbed 5,000 km out, and pressure is relative to that edge. Air density is taken as constant in the PV calculation.'),
           el('p', {}, 'The heating is something you choose. In a real storm the circulation would also change the cloud, and so the heating. If PV falls almost to zero anywhere, the air there is close to overturning. The tool then mixes it, as convection would, so that a balanced state still exists.'))));
 
@@ -119,7 +127,7 @@
       const rainStat = () => { const r = PVHeating.rain(q); st.rain.d.textContent = r > 0.5 ? r.toFixed(0) + ' mm/day' : 'None'; };
 
       function draw() {
-        const n = Math.min(Math.round(hour), states.length - 1), S = states[n], S0 = states[0], g = regrid(S), C = colours(), W = NX + 1;
+        const n = Math.min(Math.round(hour), states.length - 1), S = states[n], S0 = states[0], g = V.diff ? change(S, S0) : regrid(S), C = colours(), W = NX + 1;
         st.dp.d.textContent = signed(S.dps, 1) + ' hPa'; st.vs.d.textContent = Math.abs(S.vs).toFixed(1) + ' m/s';
         let hi = 0, at = 0; const top = Math.floor(10000 / S.dz); for (let k = 0; k < top; k++) if (S.anom[0][k] > hi) { hi = S.anom[0][k]; at = (k + 0.5) * S.dz; }
         st.pv.d.textContent = hi < 1.02 ? 'None' : `${hi.toFixed(1)}× at ${(at / 1e3).toFixed(1)} km`;
@@ -135,12 +143,20 @@
         c.save(); c.beginPath(); c.rect(m.l, m.t, pw, ph); c.clip(); const labels = [];
         const lines = (A, lev, col, lw, dash = []) => { let best = null; c.strokeStyle = rgb(col); c.lineWidth = lw; c.setLineDash(dash); c.beginPath(); contour(A, NX, NZ, lev, (a, b) => { for (const s of [-1, 1]) { c.moveTo(X(s * a[0] / NX * RMAX), Y(a[1] / NZ * ZMAX)); c.lineTo(X(s * b[0] / NX * RMAX), Y(b[1] / NZ * ZMAX)); } if (!best || a[0] > best[0]) best = a; }); c.stroke(); c.setLineDash([]); return best; };
         if (V.theta) for (let t = 285; t < 400; t += 5) { const b = lines(g.theta, t, C.mute, 0.9); if (b && t % 10 === 0) labels.push([t + ' K', X(-RMAX * 0.9), Y(b[1] / NZ * ZMAX)]); }
-        if (V.wind) { const big = Math.max(S.vmax, -S.vmin), d = big > 16 ? 4 : big > 5 ? 2 : 1; for (let v = -60; v <= 60; v += d) if (v) { const b = lines(g.v, v, C.ink, 1.3, v < 0 ? [6, 4] : []); if (b && b[0] < NX * 0.8) labels.push([String(Math.abs(v)), X(b[0] / NX * RMAX), Y(b[1] / NZ * ZMAX), true]); } }
+        if (V.wind) { const big = g.v.reduce((a, x) => Math.max(a, Math.abs(x)), 0), d = big > 16 ? 4 : big > 5 ? 2 : 1; for (let v = -60; v <= 60; v += d) if (v) { const b = lines(g.v, v, C.ink, 1.3, v < 0 ? [6, 4] : []); if (b && b[0] < NX * 0.8) labels.push([String(Math.abs(v)), X(b[0] / NX * RMAX), Y(b[1] / NZ * ZMAX), true]); } }
         if (V.heat) {
           const A = new Float64Array(W * (NZ + 1)); let pk = 0; for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const x = A[j * W + i] = bell(RMAX * i / NX) * q(ZMAX * j / NZ); pk = Math.max(pk, Math.abs(x)); }
           for (const s of [0.3, 0.7]) if (pk > 0.2) { lines(A, s * pk, C.accent, 2); lines(A, -s * pk, C.accent, 2, [2, 4]); }
         }
         c.strokeStyle = rgb(C.ink); c.lineWidth = 3; c.beginPath(); const tr = S.trop.filter(p => p[0] < RMAX * 1.3); [...tr.map(p => [-p[0], p[1]]).reverse(), ...tr].forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1]))); c.stroke();
+        if (V.wind) for (const sg of [1, -1]) {        // direction of the strongest cyclonic and anticyclonic wind: cross into the page, dot out of it
+          let m0 = 0, im = 0; g.v.forEach((x, i) => { if (sg * x > m0) { m0 = sg * x; im = i; } }); if (m0 < 1) continue;
+          for (const side of [1, -1]) {
+            const x = X(side * (im % W) / NX * RMAX), y = Math.min(m.t + ph - 12, Y(Math.floor(im / W) / NZ * ZMAX)), e = 7 * Math.SQRT1_2;
+            c.beginPath(); c.arc(x, y, 7, 0, 7); c.fillStyle = rgb(C.plot); c.fill(); c.strokeStyle = rgb(C.ink); c.lineWidth = 1.6; c.stroke(); c.beginPath();
+            if (side * sg > 0) { c.moveTo(x - e, y - e); c.lineTo(x + e, y + e); c.moveTo(x + e, y - e); c.lineTo(x - e, y + e); c.stroke(); } else { c.arc(x, y, 2.4, 0, 7); c.fillStyle = rgb(C.ink); c.fill(); }
+          }
+        }
         const boxes = []; for (const [t, x, y, bold] of labels) if (y > m.t + 8 && y < m.t + ph - 8 && !boxes.some(b => Math.abs(b[0] - x) < 34 && Math.abs(b[1] - y) < 15)) { boxes.push([x, y]); halo(c, t, x, y, { bold, size: 12 }); }
         // The followed air: where it started, its track and where it is now
         let pj = 0; S0.parcel.z.forEach((z, j) => { if (Math.abs(z - P.z0 * 1e3) < Math.abs(S0.parcel.z[pj] - P.z0 * 1e3)) pj = j; });
@@ -151,11 +167,11 @@
         for (let z = 0; z <= 12; z += 2) c.fillText(z, m.l - 7, Y(z * 1e3)); c.save(); c.translate(10, m.t + ph / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText('Height (km)', 0, 0); c.restore();
         c.textAlign = 'center'; c.textBaseline = 'top'; for (let r = -1000; r <= 1000; r += 500) c.fillText(Math.abs(r).toLocaleString('en-GB'), X(r * 1e3), m.t + ph + 6); c.fillText('Distance from centre (km)', X(0), m.t + ph + 23);
         if (V.fill !== 'none') { const bw = Math.min(200, pw * 0.45), y = h - 27; heat(c, X(0) - bw / 2, y, bw, 10, 64, 1, u => 2 * u - 1, C.cyc, C.anti, 0.85); c.strokeStyle = rgb(C.mute); c.strokeRect(X(0) - bw / 2, y, bw, 10); c.fillStyle = rgb(C.mute);
-          (V.fill === 'v' ? ['20', '10', '0', '10', '20'] : ['¼×', '½×', '1×', '2×', '4×']).forEach((t, i) => c.fillText(t, X(0) - bw / 2 + bw * i / 4, y + 13)); c.textBaseline = 'middle'; c.textAlign = 'right'; c.fillText(V.fill === 'v' ? 'Anticyclonic' : 'Low PV', X(0) - bw / 2 - 14, y + 5); c.textAlign = 'left'; c.fillText(V.fill === 'v' ? 'Cyclonic (m/s)' : 'High PV', X(0) + bw / 2 + 14, y + 5); }
+          (V.fill === 'v' ? ['20', '10', '0', '10', '20'] : ['¼×', '½×', '1×', '2×', '4×']).forEach((t, i) => c.fillText(t, X(0) - bw / 2 + bw * i / 4, y + 13)); c.textBaseline = 'middle'; c.textAlign = 'right'; c.fillText(V.fill === 'v' ? 'Anticyclonic' : V.diff ? 'PV lower' : 'Low PV', X(0) - bw / 2 - 14, y + 5); c.textAlign = 'left'; c.fillText(V.fill === 'v' ? 'Cyclonic (m/s)' : V.diff ? 'PV higher' : 'High PV', X(0) + bw / 2 + 14, y + 5); }
         canvas.setAttribute('aria-label', `Cross-section after ${n} hours of heating. Surface pressure ${signed(S.dps, 1)} hPa, highest PV anomaly ${st.pv.d.textContent}.`);
         hover = (x, y) => { const r = RMAX * (2 * (x - m.l) / pw - 1), z = ZMAX * (1 - (y - m.t) / ph); return Math.abs(r) > RMAX || z < 0 || z > ZMAX ? null : { r: Math.abs(r), z, a: 2 ** bil(g.anom, r, z), v: bil(g.v, r, z), t: bil(g.theta, r, z), q: bell(Math.abs(r)) * q(z) }; };
         key.replaceChildren(sw('Tropopause', '3px solid var(--ink)')); if (V.heat) { key.append(sw('Heating', '2px solid var(--accent)')); if (Math.min(...P.q) < 0) key.append(sw('Cooling', '2px dotted var(--accent)')); }
-        if (V.wind) key.append(sw('Cyclonic wind (m/s)', '2px solid var(--ink)'), sw('Anticyclonic wind', '2px dashed var(--ink)')); if (V.theta) key.append(sw('Potential temperature', '1px solid var(--mute)')); key.append(sw('Followed air', 'radial-gradient(circle at 50% 50%,var(--ink) 5px,transparent 5.5px)', 'sw'));
+        if (V.wind) key.append(sw(V.diff ? 'Cyclonic wind change (m/s)' : 'Cyclonic wind (m/s)', '2px solid var(--ink)'), sw(V.diff ? 'Anticyclonic wind change' : 'Anticyclonic wind', '2px dashed var(--ink)'), el('span', { class: 'plain' }, '⊗ into the page, ⊙ out of it')); if (V.theta) key.append(sw('Potential temperature', '1px solid var(--mute)')); key.append(sw('Followed air', 'radial-gradient(circle at 50% 50%,var(--ink) 5px,transparent 5.5px)', 'sw'));
 
         const col = s => { const o = []; for (let k = 0; k < top; k++) o.push([s.pv[0][k], (k + 0.5) * s.dz / 1e3]); return o; }, a = col(S0), b = col(S), nice = v => [2, 4, 8, 12, 16, 24, 32, 48].find(x => x >= v) || 80;
         const xm = nice(Math.max(...a.map(p => p[0]), ...b.map(p => p[0]))), pts = states.slice(0, n + 1).map((s, i) => [i, s.parcel.pv[pj]]), ym = nice(Math.max(...pts.map(p => p[1]))), ticks = x => [0, x / 4, x / 2, 3 * x / 4, x], fmt = v => String(+v.toFixed(1));
@@ -166,7 +182,7 @@
       }
       canvas.addEventListener('pointermove', e => {
         const b = canvas.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, p = hover && hover(x, y); tip.hidden = !p; if (!p) return;
-        tip.textContent = `${Math.round(p.r / 1e3)} km out, ${(p.z / 1e3).toFixed(1)} km up\nPV ${p.a.toFixed(2)}× undisturbed\nWind ${Math.abs(p.v).toFixed(1)} m/s ${Math.abs(p.v) < 0.05 ? '' : p.v > 0 ? 'cyclonic' : 'anticyclonic'}\nPotential temp. ${p.t.toFixed(1)} K\nHeating ${signed(p.q, 1)} K/day`;
+        tip.textContent = `${Math.round(p.r / 1e3)} km out, ${(p.z / 1e3).toFixed(1)} km up\nPV ${p.a.toFixed(2)}× ${V.diff ? 'its starting value here' : 'undisturbed'}\n${V.diff ? 'Wind change' : 'Wind'} ${Math.abs(p.v).toFixed(1)} m/s ${Math.abs(p.v) < 0.05 ? '' : p.v > 0 ? 'cyclonic' : 'anticyclonic'}\nPotential temp. ${p.t.toFixed(1)} K\nHeating ${signed(p.q, 1)} K/day`;
         tip.style.left = Math.max(0, x > b.width / 2 ? x - tip.offsetWidth - 14 : x + 14) + 'px'; tip.style.top = Math.max(0, y - tip.offsetHeight - 10) + 'px';
       });
       canvas.addEventListener('pointerleave', () => { tip.hidden = true; });
