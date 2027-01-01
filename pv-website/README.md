@@ -24,6 +24,9 @@ Helpers: `el(tag, attrs, ...children)`; `ui.slider`, `ui.toggle` and `ui.select`
 On a phone the shell docks `.controls` to the bottom of the screen while the first canvas in `.view` is showing, so put the
 main sliders first. A `.play` block that comes first, or else the `.presets`, stays visible when the dock is folded, and an element in `.view` marked
 `data-dock` moves into the dock on a phone.
+Keep sliders smooth: call `PVSite.fade(canvas, look)` before redrawing, where `look` names anything that changes in steps (a colour range, a
+contour interval), and the old picture fades out instead of snapping. Do not resize a canvas whose size has not changed, and keep
+messages of varying length below the figure or give them a minimum height.
 Layout classes: `.tool` (controls beside view), `.controls`, `.view`, `.stats`, `.plot`, `.key`, `.notes`.
 Use the colour variables in `css/site.css` (`--cyc` cyclonic, `--anti` anticyclonic), which cover dark mode.
 Wrap each file in `(function () { ... })();` because all scripts share one global scope.

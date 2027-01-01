@@ -32,7 +32,8 @@
     density: false,              // constant pseudo-density: uniform P and N in each layer, as in the paper, Eq. (34)
     surround: false,             // optional weak uniform PV surround giving zero net circulation at the edge
     rEnv: 5000e3,                // surface pressure is reported relative to this radius
-    Rmax: 5000e3, nr: 72, nz: 50
+    Rmax: 5000e3, nr: 72, nz: 50,
+    tol: 1e-8                    // stop when the residual is this small
   };
 
   const SHAPES = {
@@ -45,6 +46,9 @@
   // pseudo-density, relative to its value at p0
   const rhoRel = z => Math.pow(1 - z / HS, 1 / KAP - 1);
 
+  let work = null;               // the matrix, kept between calls
+
+  /* opts as in DEFAULTS. near: an earlier result to start from, which is quicker when the settings have changed only a little. */
   function solve(opts) {
     const o = Object.assign({}, DEFAULTS, opts);
     const { f, H, zt, nr, nz, Rmax, r0 } = o;
@@ -137,6 +141,9 @@
     const X = new Float64Array(n);
     // reference: dX/dm = m/r^2 = f/2
     for (let i = 0; i < nr; i++) for (let k = 0; k < nz; k++) X[id(i, k)] = 0.5 * f * mc[i] + colX[k];
+    // Start from a nearby solution if one is given: its departure from rest, added to the new state of rest.
+    // The answer does not depend on the start, because the problem is convex.
+    const XRef = Float64Array.from(X);
     const Xout = k => 0.5 * f * mf[nr] + colX[k];
     const wm = i => i === nr ? mf[nr] - mc[nr - 1] : mc[i] - mc[i - 1];
 
@@ -160,10 +167,13 @@
     }
 
     const F = new Float64Array(n), Ft = new Float64Array(n), Xt = new Float64Array(n);
-    const bw = nz, A = new Float64Array(n * (bw + 1)); // A[j*(bw+1)+d] = L(j, j-d)
-    let res = residual(X, F), iter = 0;
+    const bw = nz; if (!work || work.length !== n * (bw + 1)) work = new Float64Array(n * (bw + 1)); const A = work; // A[j*(bw+1)+d] = L(j, j-d)
+    let res = Infinity, iter = 0;
+    const near = o.near && o.near.nr === nr && o.near.nz === nz ? o.near : null;
+    if (near) { for (let j = 0; j < n; j++) X[j] = XRef[j] + near.X[j] - near.XRef[j]; res = residual(X, F); }
+    if (!(res < Infinity)) { X.set(XRef); res = residual(X, F); }
     const hist = [res];
-    for (; iter < 60 && res > 1e-8; iter++) {
+    for (; iter < 60 && res > o.tol; iter++) {
       A.fill(0);
       const W = bw + 1;
       for (let i = 0; i < nr; i++) for (let k = 0; k < nz; k++) {
@@ -182,8 +192,8 @@
       for (let j = 0; j < n; j++) {
         const j0 = Math.max(0, j - bw);
         for (let c = j0; c <= j; c++) {
-          let s = A[j * W + (j - c)];
-          for (let q = Math.max(j0, c - bw); q < c; q++) s -= A[j * W + (j - q)] * A[c * W + (c - q)];
+          const a = j * W + j, e = c * W + c; let s = A[a - c];
+          for (let q = j0; q < c; q++) s -= A[a - q] * A[e - q];
           A[j * W + (j - c)] = c === j ? Math.sqrt(s) : s / A[c * W];
         }
       }
@@ -199,6 +209,8 @@
       hist.push(res);
       if (!ok) break;
     }
+
+    if (near && !(res < 1e-6)) return solve(Object.assign({}, opts, { near: null }));
 
     // Diagnostics. r and v on R-faces x z-centres; theta on R-centres x z-faces.
     const rF = [], vF = [], zeta = [], theta = [], phi = [];
@@ -244,31 +256,50 @@
     const dps = surf[0].dp;
     const dpsPaper = (surf[0].phi - phiEnv) / 100;   // hPa with density 1 kg/m3, as Thorpe (1985) converts
 
-    // Tropopause height: where theta crosses its prescribed tropopause value
+    // Tropopause height: where theta crosses its prescribed tropopause value. Placed with G, which is smooth in height
+    // through the tropopause, whereas theta has a kink there; so the height does not stick to the grid levels.
     const trop = [];
     for (let i = 0; i < nr; i++) {
-      const t = TH0 + btp[i] / GT; let z = NaN;
-      for (let k = 0; k < nz; k++) if ((theta[i][k] - t) * (theta[i][k + 1] - t) <= 0) {
-        // sub-cell position from the two uniform-gradient air masses
-        z = (k + (t - theta[i][k]) / (theta[i][k + 1] - theta[i][k])) * dz; break;
+      const g = Gf(btp[i], btp[i]), L = Float64Array.from(theta[i], t => Gf(btp[i], GT * (t - TH0))); let z = NaN;
+      for (let k = 0; k < nz; k++) if (L[k] <= g && g <= L[k + 1]) {
+        const s = L[k + 1] > L[k] ? (g - L[k]) / (L[k + 1] - L[k]) : 0; z = (k + s) * dz;
+        // theta at the level nearest the kink is an average across it, so use a smooth curve through
+        // the levels on either side of it instead
+        const near = Math.round(k + s), pts = [near - 2, near - 1, near + 1, near + 2].filter(q => q >= 0 && q <= nz);
+        if (near > 0 && near < nz && pts.length > 2) {
+          const G = x => { let t = 0; for (const p of pts) { let w = L[p]; for (const q of pts) if (q !== p) w *= (x - q) / (p - q); t += w; } return t; };
+          let lo = near - 1, hi = near + 1;
+          if (G(lo) <= g && g <= G(hi)) { for (let t = 0; t < 40; t++) { const x = 0.5 * (lo + hi); if (G(x) < g) lo = x; else hi = x; } z = lo * dz; }
+        }
+        break;
       }
-      const kk = Math.min(nz - 1, Math.max(0, Math.floor(z / dz)));
-      trop.push({ r: Math.sqrt((rF[i][kk] ** 2 + rF[i + 1][kk] ** 2) / 2), z, th: t });
+      const c = Math.max(0, Math.min(nz - 1.001, (z || 0) / dz - 0.5)), k = c | 0, at = a => a[k] + (c - k) * (a[k + 1] - a[k]);
+      trop.push({ r: Math.sqrt((at(rF[i]) ** 2 + at(rF[i + 1]) ** 2) / 2), z, th: TH0 + btp[i] / GT });
     }
     return {
-      o, nr, nz, dz, H, Rc, Rf, rF, vF, zeta, theta, phi, trop, surf, surround, thTrop: Array.from(btp, b => TH0 + b / GT), thTropRef: TH0 + bTrop / GT, iter, res, hist, converged: res < 1e-6,
+      o, nr, nz, dz, H, Rc, Rf, rF, vF, zeta, theta, phi, trop, surf, surround, X, XRef, thTrop: Array.from(btp, b => TH0 + b / GT), thTropRef: TH0 + bTrop / GT, iter, res, hist, converged: res < 1e-6,
       sum: { dps, dpsPaper, zmax, zmin, vmax, vs, vsr, ztrop: trop[0].z }
     };
   }
 
-  // Sample the solution on a regular (r,z) grid for plotting. Levels are z-faces.
+  // Sample the solution on a regular (r,z) grid for plotting, with two levels to each layer of the solution.
   function sample(S, rMax, nx) {
-    const { nr, nz, o } = S, W = nx + 1, L = nz + 1;
+    const { nr } = S, nz = 2 * S.nz, W = nx + 1, L = nz + 1;
     const mk = () => new Float64Array(W * L), out = { nx, nz, rMax, H: S.H, theta: mk(), v: mk(), zeta: mk(), tp: mk() };
-    const at = (a, k) => k === 0 ? 1.5 * a[0] - 0.5 * a[1] : k === nz ? 1.5 * a[nz - 1] - 0.5 * a[nz - 2] : 0.5 * (a[k - 1] + a[k]);
+    // theta at the level nearest the tropopause is an average across the kink; replace it by the value on its own side
+    const theta = S.theta.map((a, i) => {
+      const s = S.trop[i].z / S.dz, n = Math.round(s), up = n >= s ? n + 1 : n - 1, t0 = S.trop[i].th; if (!(n > 0 && n < S.nz)) return a;
+      const o = a.slice(); o[n] = t0 + (n - s) / (up - s) * (a[up] - t0); return o;
+    });
     for (let k = 0; k <= nz; k++) {
-      const rf = S.rF.map(a => at(a, k)), vf = S.vF.map(a => at(a, k));
-      const rc = [], th = S.theta.map(a => a[k]), ze = S.zeta.map(a => at(a, k));
+      const c = k / 2 - 0.5, c0 = Math.max(0, Math.min(S.nz - 2, Math.floor(c))), at = a => a[c0] + (c - c0) * (a[c0 + 1] - a[c0]);
+      const rf = S.rF.map(at), vf = S.vF.map(at), ze = S.zeta.map(at), rc = [], e = Math.min(S.nz - 1, k >> 1), t = k / 2 - e;
+      // theta is straight between levels, except for the kink where the tropopause crosses a layer
+      const th = theta.map((a, i) => {
+        const s = S.trop[i].z / S.dz - e;
+        if (!(s > 1e-6 && s < 1 - 1e-6)) return a[e] + t * (a[e + 1] - a[e]);
+        return t < s ? a[e] + t / s * (S.trop[i].th - a[e]) : S.trop[i].th + (t - s) / (1 - s) * (a[e + 1] - S.trop[i].th);
+      });
       for (let i = 0; i < nr; i++) rc.push(Math.sqrt((rf[i] ** 2 + rf[i + 1] ** 2) / 2));
       let a = 0, b = 0;
       for (let j = 0; j <= nx; j++) {

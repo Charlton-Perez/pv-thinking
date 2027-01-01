@@ -17,3 +17,6 @@
 .view h3{margin-top:4px}.es-table{width:100%}
 @media(max-width:1000px){.es-row{grid-template-columns:minmax(0,1fr)}}
 .view>.es-seg{max-width:420px;margin-bottom:14px}
+
+/* Room for the longest message, so that the figure below stays put */
+.es-say{min-height:6em}

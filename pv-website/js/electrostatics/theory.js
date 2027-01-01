@@ -36,6 +36,20 @@ function ball(s, r, model) {
   return { e, eOverR, err, free, total, bound: total - free, epsilon };
 }
 
+/**
+ * The same ball, tabulated in 1/r so that a whole section can be shaded quickly.
+ * Returns f(r, out), which fills out.eOverR and out.err.
+ */
+function ballTable(s, model, n = 1500) {
+  const E = new Float64Array(n + 2), R = new Float64Array(n + 2), inside = ball(s, 0.5, model);
+  for (let i = 1; i <= n; i++) { const b = ball(s, Math.max(1, n / i), model); E[i] = b.eOverR; R[i] = b.err; }
+  return (r, out) => {
+    if (r < 1) { out.eOverR = inside.eOverR; out.err = inside.err; return out; }
+    const u = n / r, i = u | 0, t = u - i;
+    out.eOverR = E[i] + t * (E[i + 1] - E[i]); out.err = R[i] + t * (R[i + 1] - R[i]); return out;
+  };
+}
+
 /** Flow and temperature at (x, z) in a vertical section through a ball at height zc. */
 function ballSection(s, x, z, model, zc = 0) {
   const dz = z - zc;
@@ -186,15 +200,30 @@ class AxisymmetricSolver {
     return d;
   }
 
+  /** Total charge if each ball sat alone, from the exact solution: a close start for the Ertel iteration. */
+  firstGuess(balls) {
+    const { nr, nz } = this, out = new Float64Array(nr * nz);
+    for (const b of balls) {
+      const part = this.charge([{ ...b, s: 1 }]), inside = ball(b.s, 0.5, 'ertel').total;
+      for (let i = 0; i < nr; i++) for (let j = 0; j < nz; j++) {
+        const n = i * nz + j, r = Math.max(1, Math.hypot(this.r(i), this.z(j) - b.z) / b.a);
+        out[n] += part[n] * inside + (1 - part[n]) * ball(b.s, r, 'ertel').total;
+      }
+    }
+    return out;
+  }
+
   /**
    * QG: one Poisson solve. Ertel: repeat it, updating the bound charge until the
    * determinant matches 1 + s. T = 3 + laplacian; for an isotropic Hessian
    * T^3 = 27 det exactly, which makes this update converge quickly.
    */
-  solve(balls, model, { tol = 1e-3, maxIter = 200 } = {}) {
+  solve(balls, model, { tol = 1e-3, maxIter = 200, near } = {}) {
     const s = this.charge(balls);
     const bc = this.boundary(balls, model);
-    let total = Float64Array.from(s);
+    const guess = model === 'qg' ? null : this.firstGuess(balls);
+    // near: an answer for similar balls. What its first guess had missed is a good correction to this one.
+    let total = guess ? guess.map((v, n) => v + (near ? near.total[n] - near.guess[n] : 0)) : Float64Array.from(s);
     let psi = this.poisson(total, bc);
     let d = this.derivatives(psi, bc);
     let iterations = 1, residual = 0;
@@ -213,7 +242,7 @@ class AxisymmetricSolver {
         d = this.derivatives(psi, bc);
       }
     }
-    return { s, psi, ...d, total, iterations, residual };
+    return { s, psi, ...d, total, guess, iterations, residual };
   }
 }
 
@@ -261,6 +290,6 @@ function tropopauseBall({ s, distance, above, ratio, model, x, z }) {
   return { psi: t.psi, v: x * t.eOverR, theta: t.pz };
 }
 
-const api = { ballField, ball, ballSection, AxisymmetricSolver, imageCharges, tropopauseBall };
+const api = { ballField, ball, ballTable, ballSection, AxisymmetricSolver, imageCharges, tropopauseBall };
 if (typeof module !== 'undefined') module.exports = api; else window.ESTheory = api;
 })();

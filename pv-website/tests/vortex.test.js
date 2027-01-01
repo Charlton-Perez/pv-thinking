@@ -31,6 +31,15 @@ for (const [n, o, z, pub, ref] of [['15a', { ampT: -24 }, 1.7, '15, -41', [16.9,
   assert(s.converged && Math.abs(zz - z) < 0.1 && Math.abs(q.vs - ref[0]) < 0.3 && Math.abs(q.dpsPaper - ref[1]) < 0.8);
   s = solve({ ...o, surround: true }); assert(Math.abs(s.vF[s.nr][0]) < 0.3, 'surround removes the edge circulation');
 }
+// Sliding: starting from the last solution gives the same answer, and the tropopause moves smoothly, without sticking to grid levels
+{ let near = null, last = [], rough = 0, steps = 0, bend = 0;
+  for (let a = -26; a <= -18; a += 0.25) { near = solve({ ampT: a, near }); steps = Math.max(steps, near.iter); last.push(near.sum.ztrop); }
+  for (let i = 1; i < last.length - 1; i++) rough = Math.max(rough, Math.abs(last[i + 1] - 2 * last[i] + last[i - 1]));
+  for (const ampT of [24, -24]) { const z = solve({ ampT }).trop.map(t => t.z); for (let i = 1; i < 24; i++) bend = Math.max(bend, Math.abs(z[i + 1] - 2 * z[i] + z[i - 1])); }
+  const cold = solve({ ampT: -18 }); let gap = 0; for (let i = 1; i <= cold.nr; i++) for (let k = 0; k < cold.nz; k++) gap = Math.max(gap, Math.abs(cold.vF[i][k] - near.vF[i][k]));
+  console.log('sliding: at most', steps, 'steps, same wind to', gap.toExponential(1), 'm/s, unevenness in tropopause height', rough.toFixed(0), 'm, and along the section', bend.toFixed(0), 'm');
+  assert(gap < 1e-4 && rough < 40 && bend < 100); }
+
 // Corners of the slider ranges. SHARD=i/n runs one part, so parts can run side by side.
 const [part, parts] = (process.env.SHARD || '0/1').split('/').map(Number); let c = 0;
 let bad = 0, n = 0, slow = 0;
