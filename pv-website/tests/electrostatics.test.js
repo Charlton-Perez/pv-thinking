@@ -80,3 +80,12 @@ test('a tropopause that moves with the air turns the Ertel condition into the QG
     near(up + 4 * eta, dn + eta, 1e-6); // total theta is continuous at the displaced tropopause
   }
 });
+
+test('starting from a nearby answer gives the same answer, in fewer steps', () => {
+  const S = new AxisymmetricSolver({ nr: 54, nz: 108, h: 1 / 12 }), pair = (s) => [{ s, a: 1, z: 1.1 }, { s: 3, a: 1, z: -1.1 }];
+  let near; for (let s = 2; s <= 3.001; s += 0.1) near = S.solve(pair(+s.toFixed(1)), 'ertel', { near });
+  const cold = S.solve(pair(3), 'ertel'); let gap = 0, top = 0;
+  for (let n = 0; n < cold.pr.length; n++) { gap = Math.max(gap, Math.abs(cold.pr[n] - near.pr[n])); top = Math.max(top, Math.abs(cold.pr[n])); }
+  console.log('ertel near start: steps', near.iterations, 'not', cold.iterations, 'wind differs by', (gap / top).toExponential(1));
+  assert.ok(near.iterations < cold.iterations && gap / top < 2e-3);
+});

@@ -8,7 +8,7 @@ PVSite.registerTab({
     const st = { s: 1, distance: 1.3, above: 'below', ratio: 2, b: 500, show: 'full' };
     const Nt = 1e-2;
     const plot = K.section({ label: 'Section through a PV anomaly near the tropopause' });
-    const key = K.colourKey(), table = K.compare(), caption = el('p'), verdict = el('p', { class: 'warn', 'aria-live': 'polite' });
+    const key = K.colourKey(), table = K.compare(), caption = el('p'), verdict = el('p', { class: 'warn es-say', 'aria-live': 'polite' });
     function draw() {
       const mode = K.model.value, S = K.scales(st.b, 45, Nt), above = st.above === 'above';
       const at = (x, z, m, ratio = st.ratio) => T.tropopauseBall({ s: st.s, distance: st.distance, above, ratio, model: m, x, z });
@@ -34,7 +34,7 @@ PVSite.registerTab({
       const marks = [{ z: zc, text: st.s < 0 ? '−' : '+', size: 26 }];
       if (mode !== 'diff' && Math.abs(img[mode]) > 0.005) marks.push({ z: -zc, text: `image ${signed(100 * img[mode], 0)}%` });
       plot.draw({
-        xMax: 3, zMax: 3, aspect: 0.8, xUnit: st.b, zUnit: S.heightKm, yLabel: 'Height from tropopause (km)', field: v, range: range / S.wind,
+        xMax: 3, zMax: 3, aspect: 0.8, xUnit: st.b, zUnit: S.heightKm, yLabel: 'Height from tropopause (km)', field: v, mirror: -1, look: [mode, st.show, st.above, range, full ? step : anomalyStep], range: range / S.wind,
         theta: full ? (x, z) => ((z > 0 ? st.ratio ** 2 : 1) * z + th(x, z)) * S.theta : (x, z) => th(x, z) * S.theta,
         thetaStep: full ? step : anomalyStep,
         outlines: [{ z: zc, rx: 1, rz: 1 / (above ? st.ratio : 1) }], lines, marks,

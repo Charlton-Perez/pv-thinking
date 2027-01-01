@@ -100,24 +100,31 @@
 
         // ---- drawing
         const geo = () => { const v = VIEWS[S.view], c = v.c ? K.project(v.c[0], v.c[1], v.down) : [0, 0], w = map.clientWidth, h = w, s = w / 2 / v.r; return { v, w, h, s, x: (lon, lat) => { const p = K.project(lon, lat, v.down); return [w / 2 + (p[0] - c[0]) * s, h / 2 + (p[1] - c[1]) * s]; }, inv: (x, y) => K.unproject((x - w / 2) / s + c[0], (y - h / 2) / s + c[1], v.down) }; };
-        const setup = (cv, h) => { const w = cv.clientWidth, d = window.devicePixelRatio || 1; cv.style.height = h + 'px'; cv.width = Math.round(w * d); cv.height = Math.round(h * d); const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.lineCap = c.lineJoin = 'round'; return c; };
+        const setup = (cv, h) => { const w = cv.clientWidth, d = window.devicePixelRatio || 1, W = Math.round(w * d), H = Math.round(h * d); cv.style.height = h + 'px'; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const c = cv.getContext('2d'); PVSite.wipe(c); c.setTransform(d, 0, 0, d, 0, 0); c.lineCap = c.lineJoin = 'round'; return c; };
         const shown = () => is('iso') ? { f: get('ipv'), k: T.indexOf(S.iso), sc: SCALE.pv } : is('bar') ? { f: get('xpv'), k: data.isobars.indexOf(S.bar), sc: SCALE.pv } : { f: get(S.show), k: 0, sc: S.show === 'low' ? SCALE.pv : SCALE[S.show] };
         const paint = (im, q, v, sc, rgb) => { let c = [150, 153, 157]; if (v === v) { let i = 0; while (i < sc.b.length && v >= sc.b[i]) i++; c = rgb[i]; } im.data[q] = c[0]; im.data[q + 1] = c[1]; im.data[q + 2] = c[2]; im.data[q + 3] = 255; };
         const text = (c, t, x, y, { bold, align = 'center', size = 13, col = INK } = {}) => { c.font = `${bold ? 700 : 400} ${size}px ${FONT}`; c.textAlign = align; c.textBaseline = 'middle'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(255,255,255,.9)'; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); };
         const lines = (c, segs, fx, fy, passes) => { const p = new Path2D(); for (const s of segs) { p.moveTo(fx(s[0]), fy(s[1])); p.lineTo(fx(s[2]), fy(s[3])); } for (const [col, w] of passes) { c.strokeStyle = col; c.lineWidth = w; c.stroke(p); } };
-        const buf = document.createElement('canvas');
+        const buf = document.createElement('canvas'), places = {};
+        // Longitude and latitude of an n by n grid of points (i + off) * px on the map. They only change with the region and the size, so keep them
+        function spots(name, g, n, px, off) {
+          const key = [S.view, g.w, n].join(); let o = places[name]; if (o && o.key === key) return o;
+          o = places[name] = { key, lon: new Float64Array(n * n), lat: new Float64Array(n * n) };
+          for (let j = 0, q = 0; j < n; j++) for (let i = 0; i < n; i++, q++) { const p = g.inv((i + off) * px, (j + off) * px); o.lon[q] = p[0]; o.lat[q] = p[1]; }
+          return o;
+        }
 
         function sectionPoint(u) {                       // u from -1 to 1 along the section
           if (S.dir === 'sn') return [at[0], SOUTH + (u + 1) / 2 * (90 - SOUTH)];
           return [at[0] + u * 40, at[1]];
         }
         function drawMap() {
-          const g = geo(), c = setup(map, g.h), { f, k, sc } = shown(); if (!g.w) return;
+          const g = geo(), { f, k, sc } = shown(); if (!g.w) return; if (f) PVSite.fade(map, [S.cs, fr, S.view, S.show, S.show === 'level' ? S.kind + S[S.kind] : ''].join()); const c = setup(map, g.h);
           c.save(); c.beginPath(); if (S.view === 'nh') c.arc(g.w / 2, g.h / 2, g.w / 2 - 1, 0, 7); else c.rect(0, 0, g.w, g.h); c.clip();
           c.fillStyle = '#96999d'; c.fillRect(0, 0, g.w, g.h);
           if (f) {
-            const n = Math.min(900, Math.round(g.w * Math.min(1.5, window.devicePixelRatio || 1))), rgb = sc.c.map(hex); buf.width = buf.height = n; const b = buf.getContext('2d'), im = b.createImageData(n, n);
-            for (let j = 0, q = 0; j < n; j++) for (let i = 0; i < n; i++, q += 4) { const p = g.inv((i + .5) / n * g.w, (j + .5) / n * g.h); paint(im, q, p[1] < SOUTH ? NaN : K.sample(f, p[0], p[1], k), sc, rgb); }
+            const n = Math.min(900, Math.round(g.w * Math.min(1.5, window.devicePixelRatio || 1))), rgb = sc.c.map(hex); buf.width = buf.height = n; const b = buf.getContext('2d'), im = b.createImageData(n, n), { lon, lat } = spots('fill', g, n, g.w / n, .5);
+            for (let q = 0; q < n * n; q++) paint(im, 4 * q, lat[q] < SOUTH ? NaN : K.sample(f, lon[q], lat[q], k), sc, rgb);
             b.putImageData(im, 0, 0); c.drawImage(buf, 0, 0, g.w, g.h);
           }
           c.strokeStyle = 'rgba(21,24,28,.22)'; c.lineWidth = 1;
@@ -126,7 +133,7 @@
           c.strokeStyle = 'rgba(21,24,28,.62)'; c.lineWidth = S.view === 'nh' ? .8 : 1.1; c.beginPath();
           for (const l of window.PVCoast) for (let i = 0; i < l.length; i += 2) c[i ? 'lineTo' : 'moveTo'](...g.x(l[i] / 10, l[i + 1] / 10)); c.stroke();
           // Contours are found on a grid of points g.w / 4 across, so that they are smooth at any zoom
-          const px = 4, nx = Math.ceil(g.w / px) + 1, grid = (fl, kk) => { const z = new Float32Array(nx * nx); for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++) { const p = g.inv(i * px, j * px); z[j * nx + i] = p[1] < SOUTH ? NaN : K.sample(fl, p[0], p[1], kk); } return z; }, X = x => x * px;
+          const px = 4, nx = Math.ceil(g.w / px) + 1, grid = (fl, kk) => { const z = new Float32Array(nx * nx), { lon, lat } = spots('lines', g, nx, px, 0); for (let q = 0; q < nx * nx; q++) z[q] = lat[q] < SOUTH ? NaN : K.sample(fl, lon[q], lat[q], kk); return z; }, X = x => x * px;
           const msl = S.msl && get('msl');
           if (msl) { const z = grid(msl, 0); for (let p = 920; p <= 1080; p += 8) lines(c, K.contour(z, nx, nx, p), X, X, [['rgba(255,255,255,.55)', 3], [INK, 1.2]]); }
           if (f && S.show === 'level') lines(c, K.contour(grid(f, k), nx, nx, 2), X, X, [['rgba(255,255,255,.8)', 4.6], [RED, 2.6]]);

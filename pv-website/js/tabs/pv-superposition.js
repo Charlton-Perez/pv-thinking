@@ -10,7 +10,7 @@ PVSite.registerTab({
     const solver = new T.AxisymmetricSolver({ nr: 54, nz: 108, h: 1 / 12 });
     const titles = ['Inverted together', 'Inverted one at a time, then added', 'What adding misses'];
     const plots = titles.map((label) => K.section({ label }));
-    const key = K.colourKey(), key2 = K.colourKey(), table = K.compare(), verdict = el('p', { class: 'warn', 'aria-live': 'polite' });
+    const key = K.colourKey(), key2 = K.colourKey(), table = K.compare(), verdict = el('p', { class: 'warn es-say', 'aria-live': 'polite' });
     const sample = (F, odd) => (x, z) => {
       const { nr, nz, h, zMin } = solver;
       const i = Math.abs(x) / h - 0.5, j = Math.max(0, Math.min(nz - 1.001, (z - zMin) / h - 0.5));
@@ -19,7 +19,10 @@ PVSite.registerTab({
       const v = (g(i0, j0) * (1 - u) + g(i0 + 1, j0) * u) * (1 - t) + (g(i0, j0 + 1) * (1 - u) + g(i0 + 1, j0 + 1) * u) * t;
       return odd && x < 0 ? -v : v;
     };
-    let cacheKey = '', cache;
+    let cacheKey = '', cache, pair = null;
+    const alone = new Map();                       // single-ball answers, so that moving one slider does not redo the other ball
+    const lastAlone = {};
+    const single = (b, m, slot) => { const k = [m, b.s, b.a, b.z.toFixed(9)].join(); if (!alone.has(k)) { if (alone.size > 40) alone.clear(); const r = solver.solve([b], m, { near: m === 'ertel' ? lastAlone[slot] : null }); alone.set(k, r); if (m === 'ertel') lastAlone[slot] = r; } return alone.get(k); };
     function solveAll() {
       const k = JSON.stringify(st);
       if (k === cacheKey) return cache;
@@ -28,7 +31,8 @@ PVSite.registerTab({
       A.z -= shift; B.z -= shift;
       cache = { A, B };
       for (const m of ['qg', 'ertel']) {
-        const both = solver.solve([A, B], m), one = solver.solve([A], m), two = solver.solve([B], m);
+        const both = solver.solve([A, B], m, { near: m === 'ertel' ? pair : null }), one = single(A, m, 'A'), two = single(B, m, 'B');
+        if (m === 'ertel') pair = both;
         const add = (n) => one[n].map((v, q) => v + two[n][q]), sub = (p, q) => p.map((v, n) => v - q[n]);
         const sv = add('pr'), st_ = add('pz'), max = (F) => F.reduce((t, v) => Math.max(t, Math.abs(v)), 0);
         cache[m] = { v: [both.pr, sv, sub(both.pr, sv)], th: [both.pz, st_, sub(both.pz, st_)], peak: max(both.pr), peakSum: max(sv), miss: max(sub(both.pr, sv)) };
@@ -43,7 +47,7 @@ PVSite.registerTab({
       plots.forEach((p, n) => {
         const v = sample(m.v[n], true), th = sample(m.th[n], false), diff = n === 2;
         p.draw({
-          xMax: 2.2, zMax: 3, xUnit: 500, zUnit: S.heightKm, field: v, range: (diff ? missRange : range) / S.wind,
+          xMax: 2.2, zMax: 3, xUnit: 500, zUnit: S.heightKm, field: v, mirror: -1, look: [mode, diff ? missRange : range], range: (diff ? missRange : range) / S.wind,
           theta: diff ? null : (x, z) => (z + th(x, z)) * S.theta, thetaStep: step,
           outlines: [c.A, c.B].map((b) => ({ z: b.z, rx: b.a, rz: b.a })),
           describe: (x, z) => [`${Math.round(x * 500)} km, ${signed(z * S.heightKm)} km`, `wind ${signed(v(x, z) * S.wind)} m/s`, `θ′ ${signed(th(x, z) * S.theta)} K`],

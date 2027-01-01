@@ -4,7 +4,11 @@
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   // resolve any CSS colour, light-dark() included, to [r,g,b]
   const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  function colour(name) {
+  let known = {};
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { known = {}; });
+  new MutationObserver(() => { known = {}; }).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+  const colour = name => known[name] || (known[name] = read(name));
+  function read(name) {
     const s = document.createElement('span'); s.style.color = `var(${name})`; document.body.append(s);
     probe.fillStyle = getComputedStyle(s).color; s.remove();
     probe.clearRect(0, 0, 1, 1); probe.fillRect(0, 0, 1, 1);
@@ -15,8 +19,9 @@
 
   function setup(canvas, h) {
     const w = canvas.clientWidth, d = window.devicePixelRatio || 1;
-    canvas.style.height = h + 'px'; canvas.width = Math.round(w * d); canvas.height = Math.round(h * d);
-    const c = canvas.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+    const W = Math.round(w * d), H = Math.round(h * d);
+    if (canvas.width !== W || canvas.height !== H) { canvas.style.height = h + 'px'; canvas.width = W; canvas.height = H; }   // resizing is slow
+    const c = canvas.getContext('2d'); PVSite.wipe(c); c.setTransform(d, 0, 0, d, 0, 0);
     return { c, w, h, d };
   }
 
@@ -59,6 +64,7 @@
 
   /* g: sampled grid; opt: {fill, isentropes, isotachs, reference, thStep, zt, surfaceAmp, r0, trop, thTropRef} */
   function section(canvas, g, opt) {
+    PVSite.fade(canvas, [opt.fill, opt.isentropes, opt.isotachs, opt.reference, opt.thStep].join());
     const { c, w, h, d } = setup(canvas, Math.max(330, Math.min(520, canvas.clientWidth * 0.58)));
     const m = { l: 46, r: 50, t: 12, b: 66 }, pw = w - m.l - m.r, ph = h - m.t - m.b;
     const rM = g.rMax, zM = 16000;
@@ -79,10 +85,17 @@
     };
     const f = FILLS[opt.fill];
     if (f) {
-      const iw = Math.round(pw * d), ih = Math.round(ph * d), im = c.createImageData(iw, ih);
-      for (let py = 0; py < ih; py++) for (let px = 0; px <= iw >> 1; px++) {
-        const r = rM * (1 - 2 * (px + 0.5) / iw), s = shade(bil(g[f.field], r, zM * (1 - (py + 0.5) / ih)), f);
-        for (const qx of [px, iw - 1 - px]) { const q = 4 * (py * iw + qx); im.data[q] = s[0]; im.data[q + 1] = s[1]; im.data[q + 2] = s[2]; im.data[q + 3] = 255; }
+      const iw = Math.round(pw * d), ih = Math.round(ph * d), im = c.createImageData(iw, ih), out = new Uint32Array(im.data.buffer), half = (iw >> 1) + 1;
+      const F = g[f.field], n = Math.round(f.max / f.step), pack = q => (255 << 24 | q[2] << 16 | q[1] << 8 | q[0]) >>> 0;
+      const look = Array.from({ length: 2 * n + 1 }, (_, i) => pack(shade((i - n) * f.step * 1.0001, f)));        // one colour for each band
+      const J = new Int32Array(half), U = new Float64Array(half);
+      for (let px = 0; px < half; px++) { const a = Math.min(g.nx - 1e-6, Math.abs(1 - 2 * (px + 0.5) / iw) * g.nx); J[px] = a | 0; U[px] = a - J[px]; }
+      for (let py = 0; py < ih; py++) {
+        const b = Math.max(0, Math.min(g.nz - 1e-6, zM * (1 - (py + 0.5) / ih) / dz)), k = b | 0, t = b - k, o = k * W, row = py * iw;
+        for (let px = 0; px < half; px++) {
+          const q = o + J[px], u = U[px], v = (F[q] * (1 - u) + F[q + 1] * u) * (1 - t) + (F[q + W] * (1 - u) + F[q + W + 1] * u) * t;
+          const i = Math.min(n, Math.floor(Math.abs(v) / f.step)); out[row + px] = out[row + iw - 1 - px] = look[v > 0 ? n + i : n - i];
+        }
       }
       c.putImageData(im, Math.round(m.l * d), Math.round(m.t * d));
     }
@@ -90,12 +103,12 @@
     c.save(); c.beginPath(); c.rect(m.l, m.t, pw, ph); c.clip();
     // stipple where the PV on an isentrope differs from the reference state
     if (opt.stipple) {
-      c.fillStyle = ink; c.globalAlpha = 0.65;
+      c.fillStyle = ink; c.globalAlpha = 0.65; c.beginPath();
       for (let a = 0, yy = m.t + 4; yy < m.t + ph; yy += 6, a++) for (let xx = (a % 2) * 4; xx < pw / 2; xx += 8) {
         const r = rM * 2 * xx / pw, z = zM * (1 - (yy - m.t) / ph), th = bil(g.theta, r, z), tp = bil(g.tp, r, z);
-        if ((th > tp) !== (th > opt.thTropRef)) for (const s of xx ? [-1, 1] : [1]) { c.beginPath(); c.arc(x(0) + s * xx, yy, 0.9, 0, 7); c.fill(); }
+        if ((th > tp) !== (th > opt.thTropRef)) for (const s of xx ? [-1, 1] : [1]) { c.moveTo(x(0) + s * xx + 0.9, yy); c.arc(x(0) + s * xx, yy, 0.9, 0, 7); }
       }
-      c.globalAlpha = 1;
+      c.fill(); c.globalAlpha = 1;
     }
     const lines = (F, lev, style) => {
       Object.assign(c, style); c.setLineDash(style.dash || []); c.beginPath();
@@ -115,8 +128,8 @@
     if (opt.isentropes) {
       let lo = Infinity, hi = -Infinity; for (const t of g.theta) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
       for (let t = Math.ceil(lo / opt.thStep) * opt.thStep; t < hi; t += opt.thStep) {
-        const seg = lines(g.theta, t, { strokeStyle: mute, lineWidth: 0.9 });
-        if (t % (opt.thStep * 2) === 0) { const s = seg.find(q => Math.abs(q[0][0] - g.nx * 0.88) <= 1); if (s) later.push([t + ' K', x(-s[0][0] * dr), y(s[0][1] * dz)]); }
+        lines(g.theta, t, { strokeStyle: mute, lineWidth: 0.9 });
+        if (t % (opt.thStep * 2) === 0) { const j = Math.round(g.nx * 0.88); for (let k = 0; k < g.nz; k++) { const a = g.theta[k * W + j] - t, b = g.theta[(k + 1) * W + j] - t; if (a <= 0 && b > 0) { later.push([t + ' K', x(-j * dr), y((k + a / (a - b)) * dz)]); break; } } }
       }
     }
     if (opt.isotachs) for (let v = -60; v <= 60; v += 3) if (v) {
@@ -166,11 +179,12 @@
 
   // One line, one axis: y against radius
   function line(canvas, pts, { title, unit, minSpan }) {
-    const { c, w, h } = setup(canvas, 170), m = { l: 44, r: 10, t: 28, b: 40 }, pw = w - m.l - m.r, ph = h - m.t - m.b;
     const ink = rgb(colour('--ink')), mute = rgb(colour('--mute')), grid = rgb(colour('--line'));
     let lo = Math.min(0, ...pts.map(p => p[1])), hi = Math.max(0, ...pts.map(p => p[1]));
     if (hi - lo < minSpan) { if (-lo > hi) lo = -minSpan; else hi = minSpan; }
     const st = [1, 2, 5, 10, 20, 50, 100].find(s => (hi - lo) / s <= 4) || 200; lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
+    PVSite.fade(canvas, [lo, hi, st].join());
+    const { c, w, h } = setup(canvas, 170), m = { l: 44, r: 10, t: 28, b: 40 }, pw = w - m.l - m.r, ph = h - m.t - m.b;
     const x = r => m.l + pw * r / 2500, y = v => m.t + ph * (hi - v) / (hi - lo);
     c.font = `600 14px ${FONT}`; c.fillStyle = ink; c.textBaseline = 'top'; c.fillText(`${title} (${unit})`, 0, 0);
     c.font = `13px ${FONT}`; c.textBaseline = 'middle'; c.textAlign = 'right';

@@ -70,6 +70,21 @@
     }
   }
 
+  /* Call before redrawing a canvas. `look` names whatever changes in steps (a colour scale, a contour interval, an axis). When it
+     differs from last time, a copy of the old picture fades out over the new one, so that the step is not a jolt. */
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  function fade(canvas, look) {
+    const was = canvas.dataset.look; canvas.dataset.look = look;
+    if (was === undefined || was === look || still.matches || !canvas.width || !canvas.clientWidth) return;
+    const next = canvas.nextElementSibling; if (next && next.matches('.ghost')) next.remove();
+    const g = el('canvas', { class: 'ghost', 'aria-hidden': 'true' }); g.width = canvas.width; g.height = canvas.height; g.getContext('2d').drawImage(canvas, 0, 0);
+    g.style.cssText = `position:absolute;pointer-events:none;left:${canvas.offsetLeft}px;top:${canvas.offsetTop}px;width:${canvas.clientWidth}px;height:${canvas.clientHeight}px`;
+    canvas.after(g); g.animate([{ opacity: 1 }, { opacity: 0 }], 260).onfinish = () => g.remove();
+  }
+
+  // Clear a canvas and its drawing settings. Setting its width does the same but is much slower
+  const wipe = c => { if (c.reset) c.reset(); else c.canvas.width = c.canvas.width; };
+
   let current = null;
   function show(id, focus) {
     const t = tabs.find(x => x.id === id) || tabs[0];
@@ -85,7 +100,7 @@
   }
 
   window.PVSite = {
-    el, ui, store, dock,
+    el, ui, store, dock, fade, wipe,
     registerTab(t) { tabs.push(t); },
     start() {
       const bar = document.getElementById('tabs'), main = document.getElementById('panels');
