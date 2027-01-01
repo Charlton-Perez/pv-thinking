@@ -33,6 +33,7 @@ Wrap each file in `(function () { ... })();` because all scripts share one globa
 ## Files
 
 - `js/shell.js` tabs and shared controls
+- `img/` the University of Reading logo, full colour (cropped from the picture on reading.ac.uk/brand/logo) and white (not covered by the CC BY licence)
 - `js/solver-vortex.js` axisymmetric gradient-wind PV inversion (method described at the top)
 - `js/section-plot.js` cross-section and line plots
 - `js/vortex-tool.js` the tool shared by the tropopause and surface tabs
